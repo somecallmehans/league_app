@@ -47,6 +47,9 @@ from .queries import (
     get_single_decklist_by_id,
     validate_inputs,
     validate_decklist_url_only,
+    normalize_decklist_achievements,
+    validate_decklist_achievement_rows,
+    validation_error_detail,
 )
 
 logger = logging.getLogger(__name__)
@@ -219,7 +222,7 @@ def decklists(request, **kwargs):
         return Response(status=status.HTTP_201_CREATED)
     except ValidationError as e:
         return Response(
-            {"detail": str(e.detail["url"]), "errors": e.detail},
+            {"detail": validation_error_detail(e.detail), "errors": e.detail},
             status=status.HTTP_400_BAD_REQUEST,
         )
     except Exception as e:
@@ -388,6 +391,9 @@ def update_decklist(request, **kwargs):
 
     if body.get("deleted"):
         update_fields = {"deleted": body.get("deleted")}
+        achievement_rows = normalize_decklist_achievements(
+            body.get("achievements") or []
+        )
     else:
         validate_inputs(body.get("name"), body.get("url"), token.owner_id)
         update_fields = {
@@ -398,32 +404,18 @@ def update_decklist(request, **kwargs):
             "companion_id": body.get("companion"),
             "give_credit": body.get("give_credit", False),
         }
+        achievement_rows = normalize_decklist_achievements(
+            body.get("achievements") or []
+        )
+        try:
+            validate_decklist_achievement_rows(achievement_rows)
+        except ValidationError as e:
+            return Response(
+                {"detail": validation_error_detail(e.detail), "errors": e.detail},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     update_fields = {k: v for k, v in update_fields.items()}
-
-    achievements = body.get("achievements", [])
-    if achievements is None:
-        achievements = []
-
-    achievement_rows = []
-    for a in achievements:
-        if isinstance(a, int):
-            achievement_rows.append({"achievement_id": a, "scalable_term_id": None})
-        elif isinstance(a, dict):
-            if (
-                a.get("achievement_id") is not None
-                and a.get("scalable_term_id") is not None
-            ):
-                achievement_rows.append(
-                    {
-                        "achievement_id": int(a["achievement_id"]),
-                        "scalable_term_id": int(a["scalable_term_id"]),
-                    }
-                )
-            elif a.get("id") is not None:
-                achievement_rows.append(
-                    {"achievement_id": int(a["id"]), "scalable_term_id": None}
-                )
 
     with transaction.atomic():
         deck = (
@@ -505,11 +497,17 @@ def admin_update_decklist(request, **kwargs):
 
     if body.get("deleted"):
         update_fields = {"deleted": body.get("deleted")}
+        achievement_rows = normalize_decklist_achievements(
+            body.get("achievements") or []
+        )
     else:
         try:
             validate_decklist_url_only(body.get("url"))
         except ValidationError as e:
-            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"detail": validation_error_detail(e.detail), "errors": e.detail},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         update_fields = {
             "name": body.get("name"),
             "url": body.get("url"),
@@ -518,32 +516,18 @@ def admin_update_decklist(request, **kwargs):
             "companion_id": body.get("companion"),
             "give_credit": body.get("give_credit", False),
         }
+        achievement_rows = normalize_decklist_achievements(
+            body.get("achievements") or []
+        )
+        try:
+            validate_decklist_achievement_rows(achievement_rows)
+        except ValidationError as e:
+            return Response(
+                {"detail": validation_error_detail(e.detail), "errors": e.detail},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
     update_fields = {k: v for k, v in update_fields.items()}
-
-    achievements = body.get("achievements", [])
-    if achievements is None:
-        achievements = []
-
-    achievement_rows = []
-    for a in achievements:
-        if isinstance(a, int):
-            achievement_rows.append({"achievement_id": a, "scalable_term_id": None})
-        elif isinstance(a, dict):
-            if (
-                a.get("achievement_id") is not None
-                and a.get("scalable_term_id") is not None
-            ):
-                achievement_rows.append(
-                    {
-                        "achievement_id": int(a["achievement_id"]),
-                        "scalable_term_id": int(a["scalable_term_id"]),
-                    }
-                )
-            elif a.get("id") is not None:
-                achievement_rows.append(
-                    {"achievement_id": int(a["id"]), "scalable_term_id": None}
-                )
 
     with transaction.atomic():
         deck = (

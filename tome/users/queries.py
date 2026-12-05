@@ -27,7 +27,7 @@ from .models import (
     SessionToken,
 )
 from .helpers import hash_code
-from achievements.models import WinningCommanders
+from achievements.models import Achievements, WinningCommanders
 from sessions_rounds.models import PodsParticipants
 from services.scryfall_client import ScryfallClientRequest
 
@@ -686,56 +686,136 @@ def validate_required_decklist_fields(body) -> None:
         )
 
 
+# Deck Foundation is seeded/migrated as achievement_type id 5 in this database.
+DECK_FOUNDATION_TYPE_ID = 5
+
+FOUNDATION_LIMIT_MESSAGE = (
+    "A decklist can include at most one Deck Foundation achievement."
+)
+SCALABLE_TERM_LIMIT_MESSAGE = (
+    "A decklist can include only one scalable tier per term "
+    "(remove duplicate tiers for the same term)."
+)
+
+
+def normalize_decklist_achievements(achievements) -> list[dict]:
+    """Normalize create/update achievement payloads into row dicts."""
+    if not achievements:
+        return []
+
+    rows: list[dict] = []
+    for a in achievements:
+        if isinstance(a, int):
+            rows.append({"achievement_id": a, "scalable_term_id": None})
+        elif isinstance(a, dict):
+            if (
+                a.get("achievement_id") is not None
+                and a.get("scalable_term_id") is not None
+            ):
+                rows.append(
+                    {
+                        "achievement_id": int(a["achievement_id"]),
+                        "scalable_term_id": int(a["scalable_term_id"]),
+                    }
+                )
+            elif a.get("id") is not None:
+                rows.append(
+                    {
+                        "achievement_id": int(a["id"]),
+                        "scalable_term_id": None,
+                    }
+                )
+    return rows
+
+
+def validate_decklist_achievement_rows(rows: list[dict]) -> None:
+    """Enforce decklist achievement rules before through-row writes.
+
+    - At most one Deck Foundation achievement (type_id == 5)
+    - At most one non-null scalable_term_id per decklist
+    """
+    if not rows:
+        return
+
+    messages: list[str] = []
+
+    achievement_ids = [row["achievement_id"] for row in rows]
+    type_by_id = dict(
+        Achievements.objects.filter(id__in=achievement_ids).values_list("id", "type_id")
+    )
+    foundation_count = sum(
+        1
+        for row in rows
+        if type_by_id.get(row["achievement_id"]) == DECK_FOUNDATION_TYPE_ID
+    )
+    if foundation_count > 1:
+        messages.append(FOUNDATION_LIMIT_MESSAGE)
+
+    seen_terms: set[int] = set()
+    for row in rows:
+        term_id = row.get("scalable_term_id")
+        if term_id is None:
+            continue
+        if term_id in seen_terms:
+            messages.append(SCALABLE_TERM_LIMIT_MESSAGE)
+            break
+        seen_terms.add(term_id)
+
+    if messages:
+        raise ValidationError({"achievements": messages})
+
+
+def validation_error_detail(detail) -> str:
+    """Build a toast-friendly detail string from a DRF ValidationError.detail."""
+    if isinstance(detail, dict):
+        for key in ("achievements", "url", "name"):
+            if key not in detail:
+                continue
+            value = detail[key]
+            if isinstance(value, list):
+                return " ".join(str(item) for item in value)
+            return str(value)
+        if detail:
+            first = next(iter(detail.values()))
+            if isinstance(first, list):
+                return " ".join(str(item) for item in first)
+            return str(first)
+    if isinstance(detail, list):
+        return " ".join(str(item) for item in detail)
+    return str(detail)
+
+
 def post_decklists(body, pid, store_id) -> None:
     """Post a new decklist"""
     achievements = body.get("achievements", [])
 
-    try:
-        validate_required_decklist_fields(body)
-        validate_inputs(body["name"], body["url"], pid)
-        deck = Decklists.objects.create(
-            name=body["name"],
-            url=body["url"],
-            participant_id=pid,
-            commander_id=body["commander"],
-            partner_id=body.get("partner", None),
-            companion_id=body.get("companion", None),
-            give_credit=body.get("give_credit", False),
-            store_id=store_id,
-        )
+    validate_required_decklist_fields(body)
+    validate_inputs(body["name"], body["url"], pid)
+    rows = normalize_decklist_achievements(achievements)
+    validate_decklist_achievement_rows(rows)
 
-        rows = []
-        for a in achievements:
-            if isinstance(a, int):
-                rows.append(
-                    DecklistsAchievements(
-                        decklist_id=deck.id, achievement_id=a, scalable_term_id=None
-                    )
+    deck = Decklists.objects.create(
+        name=body["name"],
+        url=body["url"],
+        participant_id=pid,
+        commander_id=body["commander"],
+        partner_id=body.get("partner", None),
+        companion_id=body.get("companion", None),
+        give_credit=body.get("give_credit", False),
+        store_id=store_id,
+    )
+
+    if rows:
+        DecklistsAchievements.objects.bulk_create(
+            [
+                DecklistsAchievements(
+                    decklist_id=deck.id,
+                    achievement_id=row["achievement_id"],
+                    scalable_term_id=row["scalable_term_id"],
                 )
-            elif isinstance(a, dict):
-                if (
-                    a.get("achievement_id") is not None
-                    and a.get("scalable_term_id") is not None
-                ):
-                    rows.append(
-                        DecklistsAchievements(
-                            decklist_id=deck.id,
-                            achievement_id=a["achievement_id"],
-                            scalable_term_id=a["scalable_term_id"],
-                        )
-                    )
-                elif a.get("id") is not None:
-                    rows.append(
-                        DecklistsAchievements(
-                            decklist_id=deck.id,
-                            achievement_id=int(a["id"]),
-                            scalable_term_id=None,
-                        )
-                    )
-        if rows:
-            DecklistsAchievements.objects.bulk_create(rows)
-    except ValidationError as e:
-        raise
+                for row in rows
+            ]
+        )
 
 
 @transaction.atomic
