@@ -262,6 +262,11 @@ async def interactions(req: Request):
     }
 
 
+def announcement_mention_prefix(mention) -> str:
+    token = (mention or "").strip()
+    return f"@{token}\n" if token else ""
+
+
 @app.get("/announcements")
 async def announcements_health():
     return {"ok": True}
@@ -292,8 +297,10 @@ async def announcements(req: Request):
             "[Click here to subscribe](https://www.patreon.com/cw/CommanderLeague)\n\n"
         )
 
+    mention_prefix = announcement_mention_prefix(data.get("announcement_mention"))
+
     message = (
-        f"@here\n"
+        f"{mention_prefix}"
         f"**Commander League!**\n\n"
         f"Sign-ups for **{session_date}** are now open!\n\n"
         f"{patreon_block}"

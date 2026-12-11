@@ -3,7 +3,11 @@ from unittest.mock import patch
 from django.urls import reverse
 from rest_framework import status
 
-from utils.test_helpers import prune_fields
+from configs.configs import ANNOUNCEMENT_MENTION_DESCRIPTION
+from configs.models import Config
+from utils.test_helpers import get_ids, prune_fields
+
+ids = get_ids()
 
 
 @patch("sessions_rounds.views.bot_announcement")
@@ -37,3 +41,23 @@ def test_post_new_session(mock_announce, client):
     payload = mock_announce.call_args[0][0]
     assert "patreon_only" in payload
     assert isinstance(payload["patreon_only"], bool)
+    assert payload["announcement_mention"] == ""
+
+
+@patch("sessions_rounds.views.bot_announcement")
+def test_post_new_session_includes_announcement_mention(mock_announce, client):
+    Config.objects.create(
+        scope_kind=Config.Scope.SHOP,
+        store_id=ids.MIMICS_ID,
+        key="announcement_mention",
+        value="mtg",
+        name="Announcement Mention",
+        description=ANNOUNCEMENT_MENTION_DESCRIPTION,
+    )
+
+    url = reverse("make_sessions_and_rounds", kwargs={"mm_yy": "new"})
+    res = client.post(url, {"session_date": "2024-11-25"}, format="json")
+
+    assert res.status_code == status.HTTP_201_CREATED
+    payload = mock_announce.call_args[0][0]
+    assert payload["announcement_mention"] == "mtg"

@@ -1,5 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+
+from configs.configs import ensure_shop_configs
 from stores.models import Store
 
 
@@ -60,6 +62,12 @@ class Command(BaseCommand):
                 store.save()
 
         if created:
+            created_configs = ensure_shop_configs(store)
             self.stdout.write(self.style.SUCCESS(f"Created store '{slug}'"))
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Seeded {created_configs} shop config(s) for '{slug}'"
+                )
+            )
         else:
             self.stdout.write(self.style.WARNING(f"Store '{slug}' already exists"))

@@ -39,7 +39,11 @@ from .helpers import (
 )
 from .pod_editor import save_pod_editor
 from .aversion_seating import order_participants_for_round_one
-from configs.configs import get_prefer_5_pod, get_round_caps
+from configs.configs import (
+    get_announcement_mention,
+    get_prefer_5_pod,
+    get_round_caps,
+)
 from services.discord_client import bot_announcement
 from utils.decorators import require_store
 
@@ -133,6 +137,7 @@ def sessions_and_rounds(request, mm_yy=None, **kwargs):
             "slug": store.slug,
             "channel_id": store.discord_channel_id,
             "patreon_only": is_patreon_only_window(new_session),
+            "announcement_mention": get_announcement_mention(request.store_id),
         }
         bot_announcement(payload)
 

@@ -1,13 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from configs.configs import (
-    CONFIG_REGISTRY,
-    CONFIG_TYPE_CHECKBOX,
-    CONFIG_TYPE_SELECT,
-    DEFAULT_VALUES,
-)
-from configs.models import Config
+from configs.configs import ensure_shop_configs
 from stores.models import Store
 
 
@@ -25,15 +19,6 @@ class Command(BaseCommand):
             action="store_true",
             help="Sync configs for all stores",
         )
-
-    def _default_for_key(self, key, entry):
-        if key in DEFAULT_VALUES:
-            return DEFAULT_VALUES[key]
-        if entry["type"] == CONFIG_TYPE_SELECT and "options" in entry:
-            return entry["options"][0]
-        if entry["type"] == CONFIG_TYPE_CHECKBOX:
-            return "false"
-        return ""
 
     @transaction.atomic
     def handle(self, *args, **opts):
@@ -53,27 +38,12 @@ class Command(BaseCommand):
 
         created_count = 0
         for store in stores:
-            for key, entry in CONFIG_REGISTRY.items():
-                existing = Config.objects.filter(
-                    scope_kind=Config.Scope.SHOP,
-                    store=store,
-                    key=key,
-                ).first()
-
-                if not existing:
-                    default_value = self._default_for_key(key, entry)
-                    Config.objects.create(
-                        scope_kind=Config.Scope.SHOP,
-                        store=store,
-                        key=key,
-                        value=default_value,
-                        name=entry["name"],
-                        description=entry["description"],
-                    )
-                    created_count += 1
-                    self.stdout.write(
-                        f"  Created {key}={default_value} for {store.slug}"
-                    )
+            created = ensure_shop_configs(store)
+            created_count += created
+            if created:
+                self.stdout.write(
+                    f"  Created {created} missing config(s) for {store.slug}"
+                )
 
         self.stdout.write(
             self.style.SUCCESS(

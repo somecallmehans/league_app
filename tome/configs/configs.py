@@ -45,6 +45,34 @@ def _validate_select(v: Any, options: list[str]) -> str:
     return s
 
 
+ANNOUNCEMENT_MENTION_MAX_LEN = 32
+
+ANNOUNCEMENT_MENTION_DESCRIPTION = (
+    "Ping token for sign-up announcements (we add the @). Leave blank to skip. "
+    "Common values: here, everyone. Case matters—use lowercase for here/everyone. "
+    "Other values post as plain @text and may not notify a Discord role."
+)
+
+
+def _validate_announcement_mention(v: Any) -> str:
+    s = str(v).strip()
+    if s.startswith("@"):
+        s = s[1:].strip()
+    if not s:
+        return ""
+    if any(c.isspace() for c in s):
+        raise ValueError("must be a single word")
+    if len(s) > ANNOUNCEMENT_MENTION_MAX_LEN:
+        raise ValueError(
+            f"must be at most {ANNOUNCEMENT_MENTION_MAX_LEN} characters"
+        )
+    from users.helpers import check_for_bad_words
+
+    if check_for_bad_words(s):
+        raise ValueError("Invalid announcement mention")
+    return s
+
+
 # def _validate_checkbox(v: Any) -> str:
 #     s = str(v).strip().lower()
 #     if s in ("true", "1", "yes", "y"):
@@ -102,6 +130,12 @@ CONFIG_REGISTRY: dict[str, dict[str, Any]] = {
         "name": "Prefer 5-player pods",
         "description": "When applicable, generate a pod of 5 instead of three 3 pods",
     },
+    "announcement_mention": {
+        "type": CONFIG_TYPE_TEXT,
+        "name": "Announcement Mention",
+        "description": ANNOUNCEMENT_MENTION_DESCRIPTION,
+        "validate": _validate_announcement_mention,
+    },
 }
 
 # Default values for non-interactive seeding (create_configs --defaults, sync_configs)
@@ -114,6 +148,7 @@ DEFAULT_VALUES: dict[str, str] = {
     "enable_snack_sharing": "true",
     "enable_money_pack": "true",
     "prefer_5_pod": "true",
+    "announcement_mention": "here",
 }
 
 # Legacy CONFIG_SPEC for backward compatibility (get_round_caps, etc.)
@@ -159,3 +194,48 @@ def get_prefer_5_pod(store_id: int) -> bool:
     if value is None:
         return True
     return str(value).strip().lower() in ("true", "1", "yes", "y")
+
+
+def get_announcement_mention(store_id: int) -> str:
+    """Mention token for Discord sign-up announcements. Missing/blank → empty string."""
+    value = (
+        Config.objects.filter(key="announcement_mention", store_id=store_id)
+        .values_list("value", flat=True)
+        .first()
+    )
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def default_value_for_config(key: str, entry: dict[str, Any]) -> str:
+    if key in DEFAULT_VALUES:
+        return DEFAULT_VALUES[key]
+    if entry["type"] == CONFIG_TYPE_SELECT and "options" in entry:
+        return entry["options"][0]
+    if entry["type"] == CONFIG_TYPE_CHECKBOX:
+        return "false"
+    return ""
+
+
+def ensure_shop_configs(store) -> int:
+    """Create any missing shop-scoped registry configs for a store. Returns created count."""
+    created_count = 0
+    for key, entry in CONFIG_REGISTRY.items():
+        existing = Config.objects.filter(
+            scope_kind=Config.Scope.SHOP,
+            store=store,
+            key=key,
+        ).first()
+        if existing:
+            continue
+        Config.objects.create(
+            scope_kind=Config.Scope.SHOP,
+            store=store,
+            key=key,
+            value=default_value_for_config(key, entry),
+            name=entry["name"],
+            description=entry["description"],
+        )
+        created_count += 1
+    return created_count
