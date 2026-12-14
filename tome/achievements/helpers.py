@@ -22,6 +22,7 @@ from achievements.earned_count_helpers import ensure_earned_count_rows_for_achie
 
 
 def group_parents_by_point_value(parent_dict):
+    """Group achievements by their point value"""
     grouped_by_points = defaultdict(list)
 
     for _, achievement in parent_dict.items():
