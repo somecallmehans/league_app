@@ -33,6 +33,7 @@ def group_parents_by_point_value(parent_dict):
 
 
 def calculate_total_points_for_month(sessions, store_id):
+    """Calculate the total points for a month"""
     earned_achievements = (
         ParticipantAchievements.objects.filter(
             session_id__in=sessions,
