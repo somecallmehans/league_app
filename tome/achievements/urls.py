@@ -1,9 +1,9 @@
-from django.urls import path, re_path
+from django.urls import path
 from .views import (
     get_achievements_with_restrictions,
     upsert_achievements,
     get_colors,
-    get_achievements_by_participant_month,
+    get_leaderboard,
     get_participant_round_achievements,
     get_all_commanders,
     fetch_and_insert_commanders,
@@ -28,10 +28,10 @@ urlpatterns = [
         get_participant_round_achievements,
         name="get_participant_round_achievements",
     ),
-    re_path(
-        r"^achievements_for_month(?:/(?P<mm_yy>[^/]+))?/$",
-        get_achievements_by_participant_month,
-        name="achievements_for_month",
+    path(
+        "leaderboard/<str:mm_yy>/",
+        get_leaderboard,
+        name="get_leaderboard",
     ),
     path("upsert_achievements/", upsert_achievements, name="upsert_achievements"),
     path(

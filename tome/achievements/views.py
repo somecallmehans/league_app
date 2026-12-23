@@ -1,7 +1,6 @@
 import json
 from typing import List, Dict
 
-from datetime import datetime
 from collections import defaultdict
 
 from django.db import transaction
@@ -38,7 +37,7 @@ from .models import Achievements, Colors, Restrictions, AchievementType
 
 from users.models import ParticipantAchievements
 
-from sessions_rounds.models import Pods, Sessions, PodsParticipants, Rounds
+from sessions_rounds.models import Pods, PodsParticipants, Rounds
 from configs.models import Config
 from .serializers import (
     AchievementsSerializer,
@@ -63,7 +62,7 @@ from achievements.participant_achievement_helpers import (
 )
 
 from achievements.helpers import (
-    calculate_total_points_for_month,
+    build_monthly_leaderboard,
     group_parents_by_point_value,
     fetch_scryfall_data,
     fetch_current_commanders,
@@ -593,30 +592,9 @@ def get_achievements_with_restrictions(_, **kwargs):
 
 @api_view([GET])
 @require_store
-def get_achievements_by_participant_month(request, **kwargs):
-    """Calculate the total points earned by a participant in a given month
-
-    Originally this endpoint was meant for much more given the name but it's
-    pretty much only used for the leaderboard. Naming will be updated to reflect
-    it's true purpose sometime in the future."""
-
-    today = datetime.today()
-
-    mm_yy = kwargs.get("mm_yy")
-
-    if mm_yy == "new" or mm_yy == None:
-        mm_yy = today.strftime("%m-%y")
-
-    store_id = request.store_id
-    session_ids = Sessions.objects.filter(
-        month_year=mm_yy, deleted=False, store_id=store_id
-    ).values_list("id", flat=True)
-
-    res = calculate_total_points_for_month(session_ids, store_id)
-
-    res.sort(key=lambda x: x["total_points"], reverse=True)
-
-    return Response(res)
+def get_leaderboard(request, mm_yy, **kwargs):
+    """Return monthly leaderboard standings with competition rank."""
+    return Response(build_monthly_leaderboard(mm_yy, request.store_id))
 
 
 @api_view([GET])

@@ -143,7 +143,7 @@ export const {
   useGetParticipantAversionsQuery,
   useGetPodsQuery,
   useGetAllColorsQuery,
-  useGetAchievementsForMonthQuery,
+  useGetLeaderboardQuery,
   useGetUniqueMonthsQuery,
   useGetMetricsQuery,
   // useGetPodsAchievementsQuery,

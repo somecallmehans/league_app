@@ -33,10 +33,12 @@ import {
 } from "../types/session_schemas";
 import {
   ParticipantListResponseSchema,
+  LeaderboardResponseSchema,
   LeagueWinnerListSchema,
   WinnerRoundInfoResponseSchema,
   AversionListResponseSchema,
   type ParticipantListResponse,
+  type LeaderboardResponse,
   type LeagueWinnerList,
   type WinnerRoundInfoResponse,
   type AversionListResponse,
@@ -189,13 +191,11 @@ export default (builder: ApiBuilder) => ({
     transformResponse: (raw: unknown) =>
       safeParseWithFallback(PodObjectResponseSchema, raw, {}),
   }),
-  // TODO: Endpoint name is confusing as this returns a list of participants. Also
-  // unsure why this is providing an Earned tag?
-  getAchievementsForMonth: builder.query<ParticipantListResponse, string>({
-    query: (mm_yy) => `achievements_for_month/${mm_yy}/`,
+  getLeaderboard: builder.query<LeaderboardResponse, string>({
+    query: (mm_yy) => `leaderboard/${mm_yy}/`,
     providesTags: ["Earned"],
     transformResponse: (raw: unknown) =>
-      safeParseWithFallback(ParticipantListResponseSchema, raw, []),
+      safeParseWithFallback(LeaderboardResponseSchema, raw, []),
   }),
   getUniqueMonths: builder.query<MonthListResponse, void>({
     query: () => "unique_months/",

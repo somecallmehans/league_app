@@ -28,6 +28,18 @@ export type ParticipantListResponse = z.infer<
   typeof ParticipantListResponseSchema
 >;
 
+export const LeaderboardEntrySchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  total_points: z.number(),
+  rank: z.number(),
+});
+
+export const LeaderboardResponseSchema = z.array(LeaderboardEntrySchema);
+
+export type LeaderboardEntry = z.infer<typeof LeaderboardEntrySchema>;
+export type LeaderboardResponse = z.infer<typeof LeaderboardResponseSchema>;
+
 // Fodder for update, but the participant objects in the pods have a weird shape
 export const PodParticipantSchema = z.object({
   participant_id: z.number(),

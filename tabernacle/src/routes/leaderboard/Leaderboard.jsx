@@ -1,7 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  useGetAchievementsForMonthQuery,
+  useGetLeaderboardQuery,
   useGetUniqueMonthsQuery,
 } from "../../api/apiSlice";
 import { useMonthYear } from "../../hooks";
@@ -12,9 +12,9 @@ import { SimpleSelect } from "../crud/CrudComponents";
 import { handleNavClick } from "../../helpers/helpers";
 
 const badgeMap = {
-  0: "🥇",
-  1: "🥈",
-  2: "🥉",
+  1: "🥇",
+  2: "🥈",
+  3: "🥉",
 };
 
 const zebraStripe = (idx) => {
@@ -24,11 +24,11 @@ const zebraStripe = (idx) => {
   return "bg-white";
 };
 
-const placeBadge = (idx) => {
-  if (badgeMap[idx]) {
-    return <span className="text-xl md:text-2xl">{badgeMap[idx]}</span>;
+const placeBadge = (rank) => {
+  if (badgeMap[rank]) {
+    return <span className="text-xl md:text-2xl">{badgeMap[rank]}</span>;
   }
-  return <span>{idx + 1}</span>;
+  return <span>{rank}</span>;
 };
 
 export const LeaderboardGrid = ({ leaderboard }) => {
@@ -54,7 +54,7 @@ export const LeaderboardGrid = ({ leaderboard }) => {
           Points
         </div>
       </div>
-      {leaderboard.map(({ id, total_points, name }, idx) => (
+      {leaderboard.map(({ id, total_points, name, rank }, idx) => (
         <div
           key={id}
           onClick={() => {
@@ -65,7 +65,7 @@ export const LeaderboardGrid = ({ leaderboard }) => {
             idx
           )} hover:bg-sky-50 transition-colors duration-200 hover:text-sky-500 text-sm md:text-lg`}
         >
-          <div className="col-span-1">{placeBadge(idx)}</div>
+          <div className="col-span-1">{placeBadge(rank)}</div>
           <div className="col-span-2">{name}</div>
           <div className="col-span-2">{total_points}</div>
         </div>
@@ -78,10 +78,10 @@ export default function Leaderboard() {
   const { selectedMonth, setSelectedMonth, month, year } = useMonthYear();
 
   const { data: months, isLoading: monthsLoading } = useGetUniqueMonthsQuery();
-  const { data: achievementsForMonth, isLoading: achievementsLoading } =
-    useGetAchievementsForMonthQuery(selectedMonth, { skip: !selectedMonth });
+  const { data: leaderboard, isLoading: leaderboardLoading } =
+    useGetLeaderboardQuery(selectedMonth, { skip: !selectedMonth });
 
-  if (achievementsLoading || monthsLoading) {
+  if (leaderboardLoading || monthsLoading) {
     return <LoadingSpinner />;
   }
 
@@ -108,7 +108,7 @@ export default function Leaderboard() {
           defaultValue={{ label: selectedMonth, value: selectedMonth }}
         />
       </div>
-      <LeaderboardGrid leaderboard={achievementsForMonth} />
+      <LeaderboardGrid leaderboard={leaderboard} />
     </div>
   );
 }

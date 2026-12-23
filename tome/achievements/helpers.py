@@ -32,31 +32,40 @@ def group_parents_by_point_value(parent_dict):
     return dict(grouped_by_points)
 
 
-def calculate_total_points_for_month(sessions, store_id):
-    earned_achievements = (
+def build_monthly_leaderboard(mm_yy, store_id):
+    """Return monthly standings with competition rank for a store."""
+    rows = (
         ParticipantAchievements.objects.filter(
-            session_id__in=sessions,
             participant__deleted=False,
             session__deleted=False,
+            session__month_year=mm_yy,
+            session__store_id=store_id,
             deleted=False,
             store_id=store_id,
         )
-        .select_related("participant")
-        .values("id", "earned_points", "participant_id", "participant__name")
+        .values("participant_id", "participant__name")
+        .annotate(total_points=Coalesce(Sum("earned_points"), 0))
+        .order_by("-total_points", "participant__name", "participant_id")
     )
 
-    by_participant = defaultdict(int)
-    participant_info = set()
+    leaderboard = []
+    rank = 0
+    previous_points = None
 
-    for achievement in earned_achievements:
-        participant_info.add(
-            (achievement["participant_id"], achievement["participant__name"])
+    for index, row in enumerate(rows, start=1):
+        if row["total_points"] != previous_points:
+            rank = index
+            previous_points = row["total_points"]
+        leaderboard.append(
+            {
+                "id": row["participant_id"],
+                "name": row["participant__name"],
+                "total_points": row["total_points"],
+                "rank": rank,
+            }
         )
-        by_participant[achievement["participant_id"]] += achievement["earned_points"]
-    return [
-        {"id": p[0], "name": p[1], "total_points": by_participant[p[0]]}
-        for p in participant_info
-    ]
+
+    return leaderboard
 
 
 def calculate_monthly_winners(cutoff, store_id):

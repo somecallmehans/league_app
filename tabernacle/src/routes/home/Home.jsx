@@ -2,8 +2,9 @@ import React from "react";
 
 import { useMonthYear } from "../../hooks";
 import { useConfig } from "../../hooks/useConfigs";
-import { useGetAchievementsForMonthQuery, useGetStoreQuery } from "../../api/apiSlice";
+import { useGetLeaderboardQuery, useGetStoreQuery } from "../../api/apiSlice";
 import { LeaderboardGrid } from "../leaderboard/Leaderboard";
+import { currentLeaders } from "../leaderboard/leaderboardHelpers";
 import { getStoreSlug } from "../../helpers/helpers";
 import Tooltip from "../../components/Tooltip";
 
@@ -138,12 +139,11 @@ const HomeHeader = () => (
 const HomeLeaderboard = () => {
   const { selectedMonth } = useMonthYear();
 
-  const { data: achievementsForMonth } = useGetAchievementsForMonthQuery(
-    selectedMonth,
-    { skip: !selectedMonth || !storeSlug },
-  );
+  const { data: leaderboard } = useGetLeaderboardQuery(selectedMonth, {
+    skip: !selectedMonth || !storeSlug,
+  });
 
-  if (!achievementsForMonth || achievementsForMonth.length == 0) return null;
+  if (!leaderboard || leaderboard.length == 0) return null;
 
   return (
     <div className="mb-4">
@@ -153,7 +153,7 @@ const HomeLeaderboard = () => {
       >
         Current Leaders
       </div>
-      <LeaderboardGrid leaderboard={achievementsForMonth.slice(0, 5)} />
+      <LeaderboardGrid leaderboard={currentLeaders(leaderboard)} />
     </div>
   );
 };
