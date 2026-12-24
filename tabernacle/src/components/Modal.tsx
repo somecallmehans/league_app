@@ -17,6 +17,7 @@ interface ModalProps {
   closeTitle: string;
   closeModal: () => void;
   disableConfirm?: boolean;
+  disableClose?: boolean;
   body?: ReactNode;
 }
 
@@ -29,10 +30,16 @@ export default function Modal({
   closeModal,
   body,
   disableConfirm,
+  disableClose,
 }: ModalProps) {
+  const handleClose = () => {
+    if (disableClose) return;
+    closeModal();
+  };
+
   return (
     <Transition appear show={isOpen} as={Fragment}>
-      <Dialog as="div" className="relative z-10" onClose={closeModal}>
+      <Dialog as="div" className="relative z-10" onClose={handleClose}>
         <TransitionChild
           as={Fragment}
           enter="ease-out duration-300"
@@ -68,7 +75,11 @@ export default function Modal({
                   action={action}
                   disabled={disableConfirm}
                 />
-                <StandardButton title={closeTitle} action={closeModal} />
+                <StandardButton
+                  title={closeTitle}
+                  action={handleClose}
+                  disabled={disableClose}
+                />
               </DialogPanel>
             </TransitionChild>
           </div>

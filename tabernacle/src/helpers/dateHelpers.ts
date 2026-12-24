@@ -53,7 +53,17 @@ export function formatMonthYear(mm_yy: MonthYear): string {
   return `${monthNames[monthIndex]} 20${year}`;
 }
 
-function localDateFromISO(iso: string): Date | null {
+const weekdayNames = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+export function localDateFromISO(iso: string): Date | null {
   if (!iso) return null;
 
   if (iso.includes("T")) {
@@ -93,6 +103,17 @@ export function formatDateString(dateString: string): string {
   }
 
   return `${month} ${day}${getDaySuffix(day)}`;
+}
+
+export function formatSessionDate(dateString: string): string {
+  const date = localDateFromISO(dateString);
+  if (!date) return "";
+  return `${weekdayNames[date.getDay()]}, ${formatDateString(dateString)}`;
+}
+
+export function formatSessionDateFromDate(date: Date): string {
+  const iso = formatToYYYYDDMM(date);
+  return formatSessionDate(iso);
 }
 
 export const monthStr = (month: MonthYear): string => {

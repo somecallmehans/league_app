@@ -15,6 +15,7 @@ export const RoundSchema = z.object({
   round_number: z.union([z.literal(1), z.literal(2)]),
   deleted: z.boolean().optional(),
   completed: z.boolean().optional(),
+  started: z.boolean().optional(),
   created_at: z.string().optional(),
   starts_at: z.string().optional(),
 });

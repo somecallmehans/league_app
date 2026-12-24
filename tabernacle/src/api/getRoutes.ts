@@ -156,8 +156,9 @@ export default (builder: ApiBuilder) => ({
     transformResponse: (raw: unknown) =>
       safeParseWithFallback(ScalableTermTypeListSchema, raw, []),
   }),
-  getAllSessions: builder.query<SessionObjectResponse, void>({
-    query: () => "all_sessions/",
+  getAllSessions: builder.query<SessionObjectResponse, number | void>({
+    query: (months) =>
+      months ? `all_sessions/?months=${months}` : "all_sessions/",
     providesTags: ["Sessions"],
     transformResponse: (raw: unknown) =>
       safeParseWithFallback(SessionObjectResponseSchema, raw, {}),

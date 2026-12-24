@@ -30,6 +30,7 @@ export default (builder: ApiBuilder) => ({
       method: "POST",
       body: credentials,
     }),
+    extraOptions: { skipRefresh: true },
   }),
   refresh: builder.mutation<RefreshResponse, RefreshRequest>({
     query: (token) => ({
@@ -37,6 +38,7 @@ export default (builder: ApiBuilder) => ({
       method: "POST",
       body: { refresh: token },
     }),
+    extraOptions: { skipRefresh: true },
   }),
   changePassword: builder.mutation<{ message: string }, ChangePasswordRequest>({
     query: (body) => ({

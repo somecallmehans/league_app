@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import DatePicker from "react-datepicker";
-import { Route, Routes, Link } from "react-router-dom";
+import { Route, Routes, Link, useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 
 import "react-datepicker/dist/react-datepicker.css";
 
@@ -10,143 +11,322 @@ import ScorecardPage from "./ScorecardPage";
 import PodEditorPage from "./PodEditorPage";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import StandardButton from "../../components/Button";
-import { useConfig } from "../../hooks/useConfigs";
 import {
+  useGetAllConfigsQuery,
   useGetAllSessionsQuery,
   usePostCreateSessionMutation,
 } from "../../api/apiSlice";
 import {
-  formatDateString,
   formatMonthYear,
+  formatSessionDate,
+  formatSessionDateFromDate,
   formatToYYYYDDMM,
 } from "../../helpers/dateHelpers";
 import PageTitle from "../../components/PageTitle";
 import Modal from "../../components/Modal";
+import { sessionLobbyPath } from "./sessionRoundTab";
+import {
+  dayNumberFromName,
+  defaultCreateDate,
+  excludeSessionFromMonths,
+  findFeaturedSession,
+  findSessionByDate,
+  flattenSessions,
+  sessionStatus,
+} from "./sessionListHelpers";
 
-// JavaScript getDay(): 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
-const DAY_NAME_TO_NUMBER = {
-  Sunday: 0,
-  Monday: 1,
-  Tuesday: 2,
-  Wednesday: 3,
-  Thursday: 4,
-  Friday: 5,
-  Saturday: 6,
+const SESSION_MONTH_PAGE_SIZE = 6;
+
+const STATUS_STYLES = {
+  Upcoming: "bg-slate-100 text-slate-700",
+  "Round 1 open": "bg-sky-100 text-sky-800",
+  "Round 2 open": "bg-sky-100 text-sky-800",
+  Completed: "bg-emerald-100 text-emerald-800",
+  "Not started": "bg-amber-100 text-amber-800",
 };
 
-function getNextDateForDay(targetDayNumber) {
-  const today = new Date();
-  const currentDay = today.getDay();
-  let daysUntil = targetDayNumber - currentDay;
-  if (daysUntil <= 0) daysUntil += 7;
-  const next = new Date(today);
-  next.setDate(today.getDate() + daysUntil);
-  return next;
+function StatusChip({ status }) {
+  return (
+    <span
+      className={`inline-flex w-fit self-start rounded px-2 py-0.5 text-xs font-semibold ${
+        STATUS_STYLES[status] ?? STATUS_STYLES.Upcoming
+      }`}
+    >
+      {status}
+    </span>
+  );
 }
 
-const ManageSession = ({ sessionId }) => {
+function SessionSummary({ session, featured = false }) {
+  const status = sessionStatus(session);
+  const dateLabel = formatSessionDate(session.session_date);
+
   return (
-    <div className="justify-self-end">
-      <Link to={`${sessionId}`}>
-        <StandardButton title="Manage Session" />
-      </Link>
+    <Link
+      to={sessionLobbyPath(session.id)}
+      className={
+        featured
+          ? "flex items-center justify-between gap-3 rounded-md px-1 py-2 hover:bg-slate-50"
+          : "flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_6px_14px_rgba(15,23,42,0.10)] transition hover:border-slate-300 hover:shadow-[0_2px_4px_rgba(15,23,42,0.08),0_10px_18px_rgba(15,23,42,0.12)]"
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <div
+          className={
+            featured
+              ? "text-lg md:text-xl font-semibold"
+              : "text-sm md:text-base"
+          }
+        >
+          {dateLabel}
+        </div>
+        <StatusChip status={status} />
+      </div>
+      <span className="shrink-0 text-sm font-medium text-sky-700">Open</span>
+    </Link>
+  );
+}
+
+function FeaturedSessionCard({ session }) {
+  const todayIso = formatToYYYYDDMM(new Date());
+  const heading = session.session_date === todayIso ? "Today" : "Next Session";
+
+  return (
+    <div className="w-full bg-white p-4 mb-4 rounded-lg border border-sky-200 shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
+      <div className="text-xs font-semibold uppercase tracking-wide text-sky-700 mb-1">
+        {heading}
+      </div>
+      <SessionSummary session={session} featured />
     </div>
   );
-};
+}
 
-function LeagueSession() {
-  const { data: sessions, isLoading: sessionsLoading } =
-    useGetAllSessionsQuery();
+function SessionMonthList({
+  sessions,
+  canLoadMore,
+  sessionsFetching,
+  onLoadMore,
+}) {
+  const sessionKeys = Object.keys(sessions ?? {});
 
-  if (sessionsLoading) {
-    return <LoadingSpinner />;
-  }
+  return (
+    <>
+      {sessionKeys.map((month_year) => {
+        const sessionList = sessions[month_year];
 
-  const sessionKeys = Object.keys(sessions);
-
-  return sessionKeys.map((month_year) => {
-    const sessionList = sessions[month_year];
-
-    return (
-      <div className="bg-white p-4 mb-4 rounded shadow-sm" key={month_year}>
-        <div className="text-lg md:text-2xl mb-2 underline">
-          {formatMonthYear(month_year)} Season
-        </div>
-        {sessionList.map(({ id, rounds, session_date }) => {
-          return (
-            <div
-              className="border-b border-slate-300 grid grid-cols-3 gap-4 mb-4 py-4 items-center"
-              key={id}
-            >
-              <div className="text-sm md:text-base">
-                {formatDateString(session_date)}
-              </div>
-              <div />
-              <ManageSession sessionId={id} />
-              {/* Readd this back in at some point */}
-              {/* <div className="justify-self-end">
-                <i className="fa-solid fa-trash-can mr-4" />
-              </div> */}
+        return (
+          <div
+            className="w-full bg-slate-50 p-4 mb-4 rounded-lg border border-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.08)]"
+            key={month_year}
+          >
+            <div className="text-base md:text-lg mb-3 font-semibold text-slate-700">
+              {formatMonthYear(month_year)} Season
             </div>
-          );
-        })}
-      </div>
-    );
-  });
+            <div className="flex flex-col gap-3">
+              {sessionList.map((session) => (
+                <SessionSummary session={session} key={session.id} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {canLoadMore ? (
+        <div className="flex justify-center mb-4">
+          <StandardButton
+            title={sessionsFetching ? "Loading..." : "Load more"}
+            action={onLoadMore}
+            disabled={sessionsFetching}
+          />
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 function LeagueManagementPage() {
-  const roundDay = useConfig("round_day");
+  const navigate = useNavigate();
+  const { data: configs, isLoading: configsLoading } = useGetAllConfigsQuery();
+  const roundDay = configs?.byKey?.round_day?.value ?? "";
   const allowedDayNumber = useMemo(
-    () => (roundDay ? DAY_NAME_TO_NUMBER[roundDay] : null),
-    [roundDay]
+    () => dayNumberFromName(roundDay),
+    [roundDay],
   );
+
+  const [monthCount, setMonthCount] = useState(SESSION_MONTH_PAGE_SIZE);
+  const {
+    data: sessions,
+    isLoading: sessionsLoading,
+    isFetching: sessionsFetching,
+    isError: sessionsError,
+    refetch: refetchSessions,
+  } = useGetAllSessionsQuery(monthCount);
+  const [loadedSessions, setLoadedSessions] = useState(null);
+
+  useEffect(() => {
+    if (sessions) setLoadedSessions(sessions);
+  }, [sessions]);
+
+  const visibleSessions = loadedSessions ?? sessions;
+  const sessionList = flattenSessions(visibleSessions);
+  const featuredSession = findFeaturedSession(
+    sessionList,
+    new Date(),
+    allowedDayNumber,
+  );
+  const listedSessions = featuredSession
+    ? excludeSessionFromMonths(visibleSessions ?? {}, featuredSession.id)
+    : visibleSessions;
 
   const [isOpen, setIsOpen] = useState(false);
   const [startDate, setStartDate] = useState(new Date());
-  const [postCreateSession] = usePostCreateSessionMutation();
+  const [allowAnyDay, setAllowAnyDay] = useState(false);
+  const [postCreateSession, { isLoading: isCreating }] =
+    usePostCreateSessionMutation();
 
-  useEffect(() => {
-    if (isOpen && allowedDayNumber !== null) {
-      const currentDay = startDate.getDay();
-      if (currentDay !== allowedDayNumber) {
-        setStartDate(getNextDateForDay(allowedDayNumber));
+  const selectedDateIso = formatToYYYYDDMM(startDate);
+  const existingSession = findSessionByDate(sessionList, selectedDateIso);
+  const selectedDateLabel = formatSessionDateFromDate(startDate);
+
+  const openCreateModal = () => {
+    setAllowAnyDay(false);
+    setStartDate(defaultCreateDate(sessionList, allowedDayNumber));
+    setIsOpen(true);
+  };
+
+  const closeCreateModal = () => {
+    if (isCreating) return;
+    setIsOpen(false);
+  };
+
+  const toggleAnyDay = () => {
+    setAllowAnyDay((current) => {
+      const next = !current;
+      if (
+        !next &&
+        allowedDayNumber !== null &&
+        startDate.getDay() !== allowedDayNumber
+      ) {
+        setStartDate(defaultCreateDate(sessionList, allowedDayNumber));
       }
-    }
-  }, [isOpen, allowedDayNumber]);
+      return next;
+    });
+  };
 
   const filterDate = useMemo(() => {
-    if (allowedDayNumber === null) return () => true;
+    if (allowAnyDay || allowedDayNumber === null) return () => true;
     return (date) => date.getDay() === allowedDayNumber;
-  }, [allowedDayNumber]);
+  }, [allowAnyDay, allowedDayNumber]);
 
   const handleCreateSession = async () => {
+    if (isCreating || existingSession) return;
+
     try {
-      const session_date = formatToYYYYDDMM(startDate);
-      await postCreateSession({ session_date }).unwrap();
+      const created = await postCreateSession({
+        session_date: selectedDateIso,
+      }).unwrap();
+      if (!created?.id || created.id < 1) {
+        toast.error("Session was created, but it could not be opened.");
+        setIsOpen(false);
+        return;
+      }
       setIsOpen(false);
+      toast.success(`Session created for ${selectedDateLabel}.`);
+      navigate(sessionLobbyPath(created.id));
     } catch (err) {
       console.error("Failed to create new league session: ", err);
     }
   };
 
+  const openExistingSession = () => {
+    if (!existingSession) return;
+    setIsOpen(false);
+    navigate(sessionLobbyPath(existingSession.id));
+  };
+
+  const showInitialSpinner = !visibleSessions && sessionsLoading;
+  const showLoadError = sessionsError && !visibleSessions;
+  const showEmptyState =
+    !showInitialSpinner &&
+    !showLoadError &&
+    sessionList.length === 0 &&
+    !sessionsFetching;
+  const loadedMonthCount = Object.keys(visibleSessions ?? {}).length;
+  const canLoadMore =
+    loadedMonthCount >= monthCount ||
+    (sessionsFetching && loadedMonthCount > 0);
+
   return (
-    <div className="p-4 max-w-4xl mx-auto">
-      <PageTitle title="Round Manager" />
+    <div className="w-full max-w-6xl mx-auto p-4">
+      <PageTitle title="Sessions" />
       <div className="mb-4">
-        <StandardButton title="Start New" action={() => setIsOpen(!isOpen)} />
+        <StandardButton
+          title="Create Session"
+          action={openCreateModal}
+          disabled={configsLoading || isCreating}
+        />
       </div>
-      <LeagueSession />
+
+      {featuredSession ? <FeaturedSessionCard session={featuredSession} /> : null}
+
+      {showInitialSpinner ? <LoadingSpinner /> : null}
+
+      {showLoadError ? (
+        <div className="bg-white p-4 mb-4 rounded-lg shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
+          <p className="mb-3 text-sm md:text-base">
+            Sessions could not be loaded.
+          </p>
+          <StandardButton
+            title={sessionsFetching ? "Retrying..." : "Retry"}
+            action={() => refetchSessions()}
+            disabled={sessionsFetching}
+          />
+        </div>
+      ) : null}
+
+      {showEmptyState ? (
+        <div className="bg-white p-4 mb-4 rounded-lg shadow-[0_2px_8px_rgba(15,23,42,0.08)]">
+          <p className="mb-1 text-base font-semibold">No Sessions yet</p>
+          <p className="mb-3 text-sm text-slate-600">
+            Create a Session to open sign-in.
+          </p>
+          <StandardButton
+            title="Create Session"
+            action={openCreateModal}
+            disabled={configsLoading || isCreating}
+          />
+        </div>
+      ) : null}
+
+      {!showInitialSpinner && !showLoadError && listedSessions ? (
+        <SessionMonthList
+          sessions={listedSessions}
+          canLoadMore={canLoadMore}
+          sessionsFetching={sessionsFetching}
+          onLoadMore={() =>
+            setMonthCount((count) => count + SESSION_MONTH_PAGE_SIZE)
+          }
+        />
+      ) : null}
+
       <Modal
         isOpen={isOpen}
-        closeModal={() => setIsOpen(false)}
+        closeModal={closeCreateModal}
         action={() => handleCreateSession()}
-        title="Begin new session?"
-        actionTitle="Begin"
+        title={`Create Session for ${selectedDateLabel}?`}
+        actionTitle={isCreating ? "Creating..." : "Create Session"}
         closeTitle="Cancel"
+        disableConfirm={isCreating || Boolean(existingSession)}
+        disableClose={isCreating}
         body={
-          <div className="my-2">
+          <div className="my-2 text-left">
+            <label
+              htmlFor="session-date"
+              className="mb-1 block text-sm font-medium text-gray-900"
+            >
+              Session date
+            </label>
             <DatePicker
+              id="session-date"
               selected={startDate}
               onChange={(date) => {
                 if (date) {
@@ -154,10 +334,43 @@ function LeagueManagementPage() {
                 }
               }}
               filterDate={filterDate}
+              disabled={isCreating}
+              dateFormat="EEEE, MMMM d, yyyy"
+              wrapperClassName="w-full"
               className="w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 text-gray-900"
               calendarClassName="rounded-lg shadow-lg bg-white border border-gray-200"
               popperClassName="z-50"
             />
+            <p className="mt-2 text-sm text-slate-600">
+              {allowAnyDay
+                ? "Any date can be used for a makeup Session."
+                : roundDay
+                  ? `Sessions are on ${roundDay}. Creating a Session also posts a sign-up announcement to Discord.`
+                  : "Creating a Session also posts a sign-up announcement to Discord."}
+            </p>
+            {roundDay ? (
+              <button
+                type="button"
+                className="mt-2 text-sm font-medium text-sky-700 underline disabled:text-slate-400"
+                onClick={toggleAnyDay}
+                disabled={isCreating}
+              >
+                {allowAnyDay
+                  ? `Use ${roundDay} only`
+                  : "Use a different day"}
+              </button>
+            ) : null}
+            {existingSession ? (
+              <div className="mt-3 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="mb-2">
+                  A Session already exists for {selectedDateLabel}.
+                </p>
+                <StandardButton
+                  title="Open existing Session"
+                  action={openExistingSession}
+                />
+              </div>
+            ) : null}
           </div>
         }
       />

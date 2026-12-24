@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { useNavigate } from "react-router-dom";
@@ -10,7 +10,10 @@ import {
   Controller,
 } from "react-hook-form";
 
-import { usePostDecklistMutation } from "../../api/apiSlice";
+import {
+  useGetAchievementTypesQuery,
+  usePostDecklistMutation,
+} from "../../api/apiSlice";
 import {
   useGoBack,
   useDecklistCart,
@@ -29,6 +32,7 @@ import { deriveAchievementKey } from "../leagueSession/AchievementCart";
 import { normalizeDecklistAchievements } from "../leagueSession/ScorecardPage";
 
 import ColorGrid from "../../components/ColorGrid";
+import { SimpleSelect } from "../crud/CrudComponents";
 
 export const pointLookup: Record<number, number> = {
   5: 0,
@@ -46,6 +50,18 @@ const AchievementCart = ({
 }) => {
   const { control, setValue, getValues } = useFormContext();
   const { achievements, lookup } = useDecklistCart();
+  const { data: achievementTypes } = useGetAchievementTypesQuery();
+  const [typeFilter, setTypeFilter] = useState<{
+    label: string;
+    value: number;
+  } | null>(null);
+
+  const visibleAchievements = useMemo(() => {
+    if (!typeFilter?.value) return achievements ?? [];
+    return (achievements ?? []).filter(
+      (achievement) => achievement.type_id === typeFilter.value,
+    );
+  }, [achievements, typeFilter]);
 
   const cart = useWatch({ control, name: "achievements" }) ?? [];
   const basePoints = !cart.some((car: any) => car.id === 2)
@@ -80,38 +96,57 @@ const AchievementCart = ({
           The below is a search bar. Type in to search for achievements. Select
           an achievement to add it to your decklist.
         </div>
-        <Selector
-          name="picker"
-          options={achievements ?? []}
-          control={control}
-          placeholder="Deckbuilding Achievements"
-          getOptionLabel={(option) => option.name}
-          getOptionValue={(option) => deriveAchievementKey(option)}
-          containerClasses="grow mt-2"
-          isClearable
-          onChange={(selected) => {
-            if (!selected) {
+        <div className="flex flex-col sm:flex-row gap-2 mt-2">
+          <SimpleSelect
+            placeholder="Type"
+            options={(achievementTypes ?? []).map((type) => ({
+              label: type.name,
+              value: type.id,
+            }))}
+            value={typeFilter}
+            isMulti={false}
+            isClearable
+            onChange={(obj: { label: string; value: number } | null) =>
+              setTypeFilter(obj || null)
+            }
+            classes="sm:w-1/3"
+          />
+          <Selector
+            name="picker"
+            options={visibleAchievements}
+            control={control}
+            placeholder="Search for an achievement"
+            getOptionLabel={(option) => option.name}
+            getOptionValue={(option) => deriveAchievementKey(option)}
+            containerClasses="grow"
+            isClearable
+            onChange={(selected) => {
+              if (!selected) {
+                setValue("picker", null, {
+                  shouldDirty: true,
+                  shouldValidate: false,
+                });
+                return;
+              }
+
+              const curr = getValues("achievements") ?? [];
+
+              setValue(
+                "achievements",
+                [
+                  ...curr,
+                  { ...(selected as any), tempId: crypto.randomUUID() },
+                ],
+                { shouldDirty: true, shouldValidate: false },
+              );
+
               setValue("picker", null, {
                 shouldDirty: true,
                 shouldValidate: false,
               });
-              return;
-            }
-
-            const curr = getValues("achievements") ?? [];
-
-            setValue(
-              "achievements",
-              [...curr, { ...(selected as any), tempId: crypto.randomUUID() }],
-              { shouldDirty: true, shouldValidate: false },
-            );
-
-            setValue("picker", null, {
-              shouldDirty: true,
-              shouldValidate: false,
-            });
-          }}
-        />
+            }}
+          />
+        </div>
       </div>
       <div className="h-80 overflow-y-auto  bg-zinc-100 p-4 rounded-lg border drop-shadow-md flex flex-col gap-2">
         {cart.map(

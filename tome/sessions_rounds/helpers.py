@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Optional
 
+from django.db import transaction
 from django.db.models import Sum, Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -110,17 +111,18 @@ def generate_pods(participants, round_id, store_id, prefer_5_pod: bool = True):
         ids = [p.id for p in participants]
         groups = partition_into_pods(ids, prefer_5_pod=prefer_5_pod)
 
-        new_pods = Pods.objects.bulk_create(
-            [Pods(rounds_id=round_id, store_id=store_id) for _ in range(len(groups))]
-        )
-
-        records = []
-        for pod, group in zip(new_pods, groups):
-            records.extend(
-                [PodsParticipants(pods=pod, participants_id=p) for p in group]
+        with transaction.atomic():
+            new_pods = Pods.objects.bulk_create(
+                [Pods(rounds_id=round_id, store_id=store_id) for _ in range(len(groups))]
             )
 
-        return PodsParticipants.objects.bulk_create(records)
+            records = []
+            for pod, group in zip(new_pods, groups):
+                records.extend(
+                    [PodsParticipants(pods=pod, participants_id=p) for p in group]
+                )
+
+            return PodsParticipants.objects.bulk_create(records)
     except Exception as e:
         print(f"Exception in pod generation: {e}")
         raise Exception

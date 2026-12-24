@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 import PrivateRoute from "./routes/routeHelper";
-import auth from "./helpers/authHelpers";
+import auth, { AUTH_CHANGE_EVENT } from "./helpers/authHelpers";
 import { useGetAllConfigsQuery, useGetStoreQuery } from "./api/apiSlice";
 
 import Navbar from "./components/Navbar";
@@ -65,8 +65,17 @@ function RequireStore({ storeSlug }) {
 
 function App() {
   const storeSlug = getStoreSlug();
-  const [loggedIn, setLoggedIn] = useState(!!auth.getToken());
+  const [loggedIn, setLoggedIn] = useState(() => {
+    auth.discardExpiredSession();
+    return auth.hasUsableSession();
+  });
   useGetAllConfigsQuery(undefined, { skip: !storeSlug });
+
+  useEffect(() => {
+    const syncLoggedIn = () => setLoggedIn(auth.hasUsableSession());
+    window.addEventListener(AUTH_CHANGE_EVENT, syncLoggedIn);
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, syncLoggedIn);
+  }, []);
   usePageTracking();
   usePageTimeTracking();
 

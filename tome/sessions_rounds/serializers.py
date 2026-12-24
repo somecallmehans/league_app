@@ -3,9 +3,17 @@ from .models import Sessions, Rounds, Pods, PodsParticipants
 
 
 class RoundsSerializer(serializers.ModelSerializer):
+    started = serializers.SerializerMethodField()
+
     class Meta:
         model = Rounds
-        fields = ["id", "round_number", "completed", "deleted", "starts_at"]
+        fields = ["id", "round_number", "completed", "deleted", "starts_at", "started"]
+
+    def get_started(self, obj):
+        started = getattr(obj, "started", None)
+        if started is not None:
+            return bool(started)
+        return Pods.objects.filter(rounds_id=obj.id, deleted=False).exists()
 
 
 class SessionSerializer(serializers.ModelSerializer):

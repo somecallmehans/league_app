@@ -3,7 +3,7 @@ import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 
 import { toast } from "react-toastify";
 
-import auth, { getTokenRaw } from "../helpers/authHelpers";
+import auth, { getTokenRaw, isTokenExpired } from "../helpers/authHelpers";
 import getRoutes from "./getRoutes";
 import postRoutes from "./postRoutes";
 import authRoutes from "./authRoutes";
@@ -23,11 +23,17 @@ const baseQuery = fetchBaseQuery({
   credentials: "include",
   prepareHeaders: (headers) => {
     const token = getTokenRaw();
-    if (token) {
+    // Expired access tokens cause JWT auth to 401 even on public endpoints.
+    if (token && !isTokenExpired(token)) {
       headers.set("authorization", `Bearer ${token}`);
     }
     return headers;
   },
+});
+
+const refreshBaseQuery = fetchBaseQuery({
+  baseUrl: urlResolver(),
+  credentials: "include",
 });
 
 type MaybeRTKQError = FetchBaseQueryError | { error: string } | unknown;
@@ -72,38 +78,97 @@ export function getErrorMessage(err: MaybeRTKQError): string {
   return "Unknown error";
 }
 
-const baseQueryWithReauth: BaseBQ = async (args, api, extraOptions) => {
-  let result = await baseQuery(args, api, extraOptions);
-  const skipRefresh =
-    typeof extraOptions === "object" &&
-    extraOptions !== null &&
-    "skipRefresh" in extraOptions &&
-    !!(extraOptions as { skipRefresh?: boolean }).skipRefresh;
+let refreshInFlight: Promise<boolean> | null = null;
+let sessionExpiryToastShown = false;
 
-  if (result.error?.status === 401 && !skipRefresh) {
-    const refreshResult = await baseQuery(
+const shouldSkipRefresh = (extraOptions: unknown) =>
+  typeof extraOptions === "object" &&
+  extraOptions !== null &&
+  "skipRefresh" in extraOptions &&
+  !!(extraOptions as { skipRefresh?: boolean }).skipRefresh;
+
+const notifySessionExpired = () => {
+  if (sessionExpiryToastShown) return;
+  sessionExpiryToastShown = true;
+  toast.error("Your session has expired. Please log in again.");
+  window.setTimeout(() => {
+    sessionExpiryToastShown = false;
+  }, 4000);
+};
+
+const refreshAccessToken = async (
+  api: Parameters<BaseBQ>[1],
+  extraOptions: Parameters<BaseBQ>[2],
+): Promise<boolean> => {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const refresh = auth.getRefreshToken();
+    if (!refresh || isTokenExpired(refresh)) {
+      return false;
+    }
+
+    const refreshResult = await refreshBaseQuery(
       {
         url: "api/token/refresh/",
         method: "POST",
-        body: { refresh: auth.getRefreshToken() },
+        body: { refresh },
       },
       api,
       extraOptions,
     );
 
-    const refreshData = refreshResult.data as { access?: string } | undefined;
+    const access = (refreshResult.data as { access?: string } | undefined)
+      ?.access;
+    if (!access) return false;
 
-    if (refreshData) {
-      auth.setToken(refreshData.access, auth.getRefreshToken());
+    auth.setToken(access, refresh);
+    return true;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
+};
+
+const endSession = (api: Parameters<BaseBQ>[1]) => {
+  const hadSession = !!(getTokenRaw() || auth.getRefreshToken());
+  auth.removeToken();
+  api.dispatch({ type: "auth/logout" });
+  if (hadSession) notifySessionExpired();
+};
+
+const baseQueryWithReauth: BaseBQ = async (args, api, extraOptions) => {
+  const skipRefresh = shouldSkipRefresh(extraOptions);
+
+  if (
+    !skipRefresh &&
+    auth.getRefreshToken() &&
+    (!getTokenRaw() || isTokenExpired(getTokenRaw()))
+  ) {
+    const refreshed = await refreshAccessToken(api, extraOptions);
+    if (!refreshed) {
+      endSession(api);
+    }
+  }
+
+  let result = await baseQuery(args, api, extraOptions);
+
+  if (result.error?.status === 401 && !skipRefresh) {
+    const refreshed = await refreshAccessToken(api, extraOptions);
+    if (refreshed) {
       result = await baseQuery(args, api, extraOptions);
     } else {
-      auth.removeToken();
-      api.dispatch({ type: "auth/logout" });
+      endSession(api);
     }
   }
 
   if (result?.error) {
-    toast.error(getErrorMessage(result.error));
+    const isHandledAuthFailure =
+      result.error.status === 401 && !skipRefresh && !auth.hasUsableSession();
+    if (!isHandledAuthFailure) {
+      toast.error(getErrorMessage(result.error));
+    }
   }
 
   return result;
@@ -162,7 +227,7 @@ export const {
   useGetScalableTermTypesQuery,
   // Not currently in use but will be needed
   // when we add the crud for this
-  // useGetAchievementTypesQuery,
+  useGetAchievementTypesQuery,
   useGetLeagueWinnersQuery,
   useGetLeagueWinnerQuery,
   useGetSigninsQuery,

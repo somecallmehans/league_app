@@ -112,7 +112,7 @@ export const navLinks: Array<Node> = [
     admin: true,
     icon: "fa-solid fa-unlock",
     children: [
-      { id: "10a", name: "Rounds", to: "/league-session" },
+      { id: "10a", name: "Sessions", to: "/league-session" },
       { id: "10b", name: "Management", to: "/management" },
       { id: "10c", name: "Logout", to: "/logout" },
     ],

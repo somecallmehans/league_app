@@ -13,7 +13,7 @@ from rest_framework.decorators import (
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Prefetch, Exists, OuterRef
+from django.db.models import Prefetch, Exists, OuterRef, Max, Sum
 from django.utils import timezone
 
 from .models import Sessions, Rounds, Pods, PodsParticipants, RoundSignups
@@ -25,7 +25,7 @@ from achievements.earned_count_helpers import (
 )
 from stores.models import Store
 
-from .serializers import SessionSerializer, PodsParticipantsSerializer
+from .serializers import SessionSerializer
 from achievements.serializers import WinningCommandersSerializer
 from users.serializers import (
     ParticipantsSerializer,
@@ -55,9 +55,45 @@ DELETE = "DELETE"
 @api_view([GET])
 @require_store
 def all_sessions(request, **kwargs):
-    """Get all sessions that are not deleted, including their rounds info."""
-    data = Sessions.objects.filter(deleted=False, store_id=request.store_id).order_by(
-        "-session_date"
+    """Get all sessions that are not deleted, including their rounds info.
+
+    Optional query param `months` limits the response to the N most recent
+    league months (seasons).
+    """
+    data = Sessions.objects.filter(deleted=False, store_id=request.store_id)
+
+    months_param = request.query_params.get("months")
+    if months_param is not None:
+        try:
+            months_limit = int(months_param)
+        except (TypeError, ValueError):
+            return Response(
+                {"message": "months must be a positive integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if months_limit < 1:
+            return Response(
+                {"message": "months must be a positive integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        recent_months = list(
+            data.values("month_year")
+            .annotate(latest_session=Max("session_date"))
+            .order_by("-latest_session")
+            .values_list("month_year", flat=True)[:months_limit]
+        )
+        data = data.filter(month_year__in=recent_months)
+
+    rounds_qs = (
+        Rounds.objects.filter(deleted=False)
+        .annotate(
+            started=Exists(Pods.objects.filter(rounds=OuterRef("pk"), deleted=False))
+        )
+        .order_by("round_number")
+    )
+    data = data.order_by("-session_date").prefetch_related(
+        Prefetch("rounds_set", queryset=rounds_qs)
     )
     sessions = SessionSerializer(data, many=True).data
 
@@ -200,16 +236,27 @@ def begin_round(request, **kwargs):
     else:
         all_participants.sort(key=lambda x: x.total_points, reverse=True)
 
-    pods = PodsParticipantsSerializer(
-        generate_pods(
-            participants=all_participants,
-            round_id=round_id,
-            store_id=request.store_id,
-            prefer_5_pod=prefer_5_pod,
-        ),
-        many=True,
-        context={"store_id": request.store_id},
-    ).data
+    seated = generate_pods(
+        participants=all_participants,
+        round_id=round_id,
+        store_id=request.store_id,
+        prefer_5_pod=prefer_5_pod,
+    )
+    participants_by_id = {p.id: p for p in all_participants}
+    # Participation is awarded later, so round points are 0 at seating time.
+    # Month totals were already annotated while loading participants.
+    pods = [
+        {
+            "pods": {"id": row.pods.id, "submitted": row.pods.submitted},
+            "participant_id": row.participants_id,
+            "name": participants_by_id[row.participants_id].name,
+            "total_points": int(
+                getattr(participants_by_id[row.participants_id], "total_points", 0) or 0
+            ),
+            "round_points": 0,
+        }
+        for row in seated
+    ]
 
     return Response(pods, status=status.HTTP_201_CREATED)
 
@@ -257,60 +304,78 @@ def get_round_participants(request, round, **kwargs):
     )
 
 
+def _points_by_participant(participant_ids, store_id, **filters):
+    """Return {participant_id: earned_points} for the given filters."""
+    if not participant_ids:
+        return {}
+    rows = (
+        ParticipantAchievements.objects.filter(
+            participant_id__in=participant_ids,
+            deleted=False,
+            store_id=store_id,
+            **filters,
+        )
+        .values("participant_id")
+        .annotate(total=Sum("earned_points"))
+    )
+    return {row["participant_id"]: row["total"] or 0 for row in rows}
+
+
 @api_view([GET])
 @require_store
 def get_pods(request, round, **kwargs):
     """Get the pods that were made for a given round."""
+    store_id = request.store_id
     try:
-        round_obj = Rounds.objects.get(
-            id=round, deleted=False, session__store_id=request.store_id
+        round_obj = Rounds.objects.select_related("session").get(
+            id=round, deleted=False, session__store_id=store_id
         )
     except ObjectDoesNotExist:
         return Response(
             {"message": "Round not found"}, status=status.HTTP_400_BAD_REQUEST
         )
 
-    pods = Pods.objects.filter(
-        rounds_id=round, store_id=request.store_id, deleted=False
-    )
-    pod_ids = pods.values_list("id", flat=True)
-    winners_by_pod = WinningCommandersSerializer.by_pods(pods, request.store_id)
+    pods = Pods.objects.filter(rounds_id=round, store_id=store_id, deleted=False)
+    winners_by_pod = WinningCommandersSerializer.by_pods(pods, store_id)
 
-    pods_participants = PodsParticipants.objects.filter(
-        pods_id__in=pod_ids, pods__store_id=request.store_id
+    pods_participants = list(
+        PodsParticipants.objects.filter(
+            pods_id__in=pods.values_list("id", flat=True),
+            pods__store_id=store_id,
+        ).select_related("pods", "participants")
     )
-
-    serialized_participants = PodsParticipantsSerializer(
-        pods_participants,
-        many=True,
-        context={
-            "round_id": round,
-            "mm_yy": round_obj.session.month_year,
-            "store_id": request.store_id,
-        },
-    ).data
+    participant_ids = [entry.participants_id for entry in pods_participants]
+    round_points = _points_by_participant(
+        participant_ids, store_id, round_id=round
+    )
+    month_points = _points_by_participant(
+        participant_ids,
+        store_id,
+        session__month_year=round_obj.session.month_year,
+    )
 
     pod_map = defaultdict(lambda: {"participants": []})
 
-    for entry in serialized_participants:
-        pod_id = entry["pods"]["id"]
-        pod_data = pod_map[pod_id]
+    for entry in pods_participants:
+        pod = entry.pods
+        pod_data = pod_map[pod.id]
 
         if not pod_data.get("id"):
             pod_data.update(
                 {
-                    "id": pod_id,
-                    "submitted": entry["pods"]["submitted"],
-                    "winner_info": winners_by_pod.get(pod_id),
+                    "id": pod.id,
+                    "submitted": pod.submitted,
+                    "winner_info": winners_by_pod.get(pod.id),
                 }
             )
 
+        participant_id = entry.participants_id
         pod_data["participants"].append(
             {
-                "participant_id": entry["participant_id"],
-                "name": entry["name"],
-                "total_points": entry["total_points"],
-                "round_points": entry["round_points"],
+                "participant_id": participant_id,
+                "name": entry.participants.name,
+                "total_points": month_points.get(participant_id, 0),
+                "round_points": round_points.get(participant_id, 0),
             }
         )
 
