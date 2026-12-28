@@ -9,39 +9,7 @@ type ResourceInfo = {
 };
 
 export const resourceInfo: ResourceInfo[] = [
-  // {
-  //   id: 1,
-  //   title: "Shared Decklists",
-  //   Component: () => (
-  //     <div className="py-2">
-  //       <p className="mb-2">
-  //         If you&apos;d like opportunity to win more points during league, be
-  //         sure to submit your decklist to{" "}
-  //         <a
-  //           className="text-sky-500 hover:text-sky-300"
-  //           href="https://docs.google.com/document/d/1OoR3nKuWdfuEOzegfyM4QuPZFXtYOi-fsrKGOGlplpM/edit?tab=t.0"
-  //           target="_blank"
-  //           rel="noreferrer"
-  //         >
-  //           our shared league decklist page.
-  //         </a>
-  //       </p>
-  //       <p className="mb-2">
-  //         Please note: you <b>MUST</b> share your decklist in the
-  //         mtg-commander-league channel on the official{" "}
-  //         <a
-  //           className="text-sky-500 hover:text-sky-300"
-  //           href="https://discord.gg/zmfQbzmU7u"
-  //           target="_blank"
-  //           rel="noreferrer"
-  //         >
-  //           Mimic&apos;s Market Discord Server
-  //         </a>{" "}
-  //         to be elligible for this achievement.
-  //       </p>
-  //     </div>
-  //   ),
-  // },
+
   {
     id: 2,
     title: "Deckbuilding For Commander League 101 (by pogobat)",
@@ -74,9 +42,12 @@ export const resourceInfo: ResourceInfo[] = [
           </li>
           <li className="italic text-sm">
             - How to order search results by “EDHREC Rank” to save time finding
-            the best cards How to “Update to Cheapest” on Moxfield for our
+            the best cards
+            </li>{" "}
+          <li className="italic text-sm">
+            - How to “Update to Cheapest” on Moxfield for our
             budget achievements
-          </li>{" "}
+           </li>
           <li className="italic text-sm">
             - How Moxfield’s tagging system can help you understand your own
             decks (and figure out what to cut)
@@ -85,30 +56,6 @@ export const resourceInfo: ResourceInfo[] = [
       </div>
     ),
   },
-  //
-  // {
-  //   id: 3,
-  //   title: "Decklist Point Tracker (by redwizard42)",
-  //   Component: () => (
-  //     <div className="py-2">
-  //       <p className="mb-2">
-  //         A tool for tallying the number of deckbuilding achievements a deck is
-  //         worth. Click <b>file</b> -{">"} <b>Make a copy</b> to create a copy
-  //         for personal use.
-  //       </p>
-  //       <p className="mb-2">
-  //         <a
-  //           className="text-sky-500 hover:text-sky-300"
-  //           href="https://docs.google.com/spreadsheets/d/1_5DisOFwnczODFYLu01vRSJ839GmUvJ7dNyVkvP5A3c/edit?gid=0#gid=0"
-  //           target="_blank"
-  //           rel="noreferrer"
-  //         >
-  //           Link to the spreadsheet tool.
-  //         </a>
-  //       </p>
-  //     </div>
-  //   ),
-  // },
 ];
 
 export const faqInfo = [
@@ -207,8 +154,8 @@ export const faqInfo = [
             your decklist on our discord channel, lending decks to other
             players, and more. Learn everything there is to know on our
             <a className="text-sky-500 hover:text-sky-300" href={url}>
-              {" "}
-              achievement's page
+            {" "}
+            achievements page
             </a>
           </p>
         </div>
@@ -320,38 +267,7 @@ export const faqInfo = [
       </div>
     ),
   },
-  // {
-  //   id: 6,
-  //   title: "Where does league take place?",
-  //   Component: () => (
-  //     <div className="py-2">
-  //       <p className="mb-2">
-  //         You can find us at our home,{" "}
-  //         <a
-  //           className="text-sky-500 hover:text-sky-300"
-  //           href="https://mimicsmarket.com/"
-  //           target="_blank"
-  //           rel="noreferrer"
-  //         >
-  //           Mimic’s Market
-  //         </a>
-  //         , located at 4707 Liberty Ave, Pittsburgh, PA 15224; visit their site
-  //         to learn about all of their events and more!
-  //       </p>
-  //       <p className="mb-2">
-  //         Also visit our online home,{" "}
-  //         <a
-  //           className="text-sky-500 hover:text-sky-300"
-  //           href="https://discord.gg/zmfQbzmU7u"
-  //           target="_blank"
-  //           rel="noreferrer"
-  //         >
-  //           the Mimic’s Market Discord Server!
-  //         </a>
-  //       </p>
-  //     </div>
-  //   ),
-  // },
+
 
   {
     id: 9,
