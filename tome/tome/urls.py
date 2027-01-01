@@ -23,7 +23,7 @@ from rest_framework_simplejwt.views import (
 from stores.views import StoreTokenObtainPairView
 
 
-# TODO: Once the subdomain feat gets rolling for real, we can pair down some of these routes probably
+# TODO: Once the subdomain feat gets rolling for real, we can pare down some of these routes probably
 urlpatterns = [
     path("s/<slug:store_slug>/admin/", admin.site.urls),
     path(
