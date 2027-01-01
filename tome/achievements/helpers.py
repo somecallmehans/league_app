@@ -196,7 +196,7 @@ def handle_upsert_restrictions(restrictions, achievement):
         )
 
     # Generally will only be updating a handful of objects at a time so
-    # do this in a loop is fine.
+    # doing this in a loop is fine.
     for r in update:
         if Restrictions.objects.filter(id=r["id"], deleted=True).exists():
             continue
